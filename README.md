@@ -12,6 +12,8 @@ Mit installiertem [Tampermonkey](https://www.tampermonkey.net/) öffnet ein Klic
 
 Auf den Projektseiten erscheint unten rechts ein Button **Filter** mit dem Einstellungsfenster. Jeder Filter lässt sich einzeln auf **Ausblenden** oder **Ausgrauen** stellen.
 
+Ausgegraute Projekte sind nach Ursache unterscheidbar: **stark blass** = Stichwort, Start, ANÜ, Remote usw.; **grau schraffiert** = zu alt; **grüner Balken links** = bereits gesehen.
+
 **Gemeinsam für beide Seiten** (einmal eingeben, gilt überall):
 
 - Stichwörter im Titel, in der Firma oder im Ort ausschließen (Text oder `/regulärer Ausdruck/i`)
@@ -19,6 +21,7 @@ Auf den Projektseiten erscheint unten rechts ein Button **Filter** mit dem Einst
 - Arbeitnehmerüberlassung ausschließen
 - Projekte ohne Remote-Möglichkeit ausschließen
 - Wunsch-Stichwörter im Titel hervorheben
+- Bereits gesehene Anzeigen: Der grüne Knopf „✓ … angezeigte als gesehen markieren“ merkt sich alle gerade angezeigten Projekte der Liste (je Seite getrennt gespeichert, 180 Tage). Letzte Markierung lässt sich zurücknehmen.
 
 **Je Seite getrennt:**
 

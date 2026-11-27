@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Projektbörsen – Erweiterte Projektfilter
 // @namespace    https://github.com/Hadvar42/Userscripts
-// @version      2.0.0
-// @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung – pro Filter ausblenden oder ausgrauen.
+// @version      2.1.0
+// @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung, bereits gesehene Anzeigen – pro Filter ausblenden oder ausgrauen.
 // @match        https://www.freelance.de/*
 // @match        https://freelance.de/*
 // @match        https://www.freelancermap.de/*
@@ -112,7 +112,10 @@
         const info = (icon) => { const i = card.querySelector('i.' + icon); return i ? txt(i.closest('li')) : ''; };
         const location = info('fa-map-marker-alt');
         const remoteText = info('fa-laptop-house');
+        const link = card.querySelector('a[href*="/projekte/projekt-"]');
+        const idm = link && link.getAttribute('href').match(/projekt-(\d+)/);
         return {
+          id: idm ? idm[1] : null,
           title: txt(card.querySelector('h3')),
           company: txt(card.querySelector('h3 + small')),
           location,
@@ -128,9 +131,9 @@
         };
       },
       // Angular verträgt ein vorangestelltes Hinweis-Element; Zustand über Klassen
-      render(card, state, reason, hl) {
+      render(card, state, cats, reason, hl) {
         card.classList.toggle('flf-hidden', state === 'hidden');
-        card.classList.toggle('flf-dim', state === 'dim');
+        for (const c of CATS) card.classList.toggle('flf-dim-' + c, state === 'dim' && cats.includes(c));
         card.classList.toggle('flf-highlight', hl);
         let tag = card.querySelector(':scope > .flf-reason');
         if (reason) {
@@ -140,8 +143,15 @@
       },
       css: `
         search-project-card.flf-hidden { display: none !important; }
-        search-project-card.flf-dim > a { opacity: .35; }
-        search-project-card.flf-dim:hover > a { opacity: .8; }
+        /* Gesehen: grüner Balken links, leicht blass */
+        search-project-card.flf-dim-seen .card { box-shadow: inset 6px 0 0 #27ae60 !important; }
+        search-project-card.flf-dim-seen > a { opacity: .6; }
+        /* Alter: grau schraffiert, ohne Farbe */
+        search-project-card.flf-dim-age .card { background: repeating-linear-gradient(135deg, #f4f4f4 0 8px, #e4e4e4 8px 16px) !important; }
+        search-project-card.flf-dim-age > a { filter: grayscale(1); opacity: .6; }
+        /* Stichwort & Co.: stark blass */
+        search-project-card.flf-dim-kw > a { opacity: .3; }
+        search-project-card[class*="flf-dim-"]:hover > a { opacity: .85; }
         search-project-card.flf-highlight .card { outline: 3px solid #f5b700; background: #fffbea; }
         .flf-reason { font: 12px sans-serif; color: #a33; margin: 0 0 4px 4px; }
         search-project-card[data-flf-cutoff=before]::before,
@@ -163,7 +173,10 @@
         const f = (id) => txt(card.querySelector(`[data-testid="${id}"]`));
         const type = f('type');
         const remotePct = parseRemotePct(f('remoteInPercent'));
+        const href = (card.querySelector('[data-testid="title"]') || {}).getAttribute?.('href') || '';
+        const idm = href.match(/-(\d+)\/?$/);
         return {
+          id: idm ? idm[1] : (href || null),
           title: f('title'),
           company: txt(card.querySelector('.project-card-company')),
           location: f('city'),
@@ -179,16 +192,24 @@
         };
       },
       // React: keine Elemente in die Karten einfügen, nur data-Attribute setzen
-      render(card, state, reason, hl) {
+      render(card, state, cats, reason, hl) {
         setAttr(card, 'data-flf', state);
+        setAttr(card, 'data-flf-dim', state === 'dim' ? cats.join(' ') : null);
         setAttr(card, 'data-flf-reason', reason);
         setAttr(card, 'data-flf-hl', hl ? '1' : null);
       },
       css: `
         .project-card[data-flf="hidden"] { display: none !important; }
         .project-card[data-flf="dim"], .project-card[data-flf-cutoff] { position: relative; }
-        .project-card[data-flf="dim"] > * { opacity: .35; }
-        .project-card[data-flf="dim"]:hover > * { opacity: .8; }
+        /* Gesehen: grüner Balken links, leicht blass */
+        .project-card[data-flf-dim~="seen"] { box-shadow: inset 6px 0 0 #27ae60 !important; }
+        .project-card[data-flf-dim~="seen"] > * { opacity: .6; }
+        /* Alter: grau schraffiert, ohne Farbe */
+        .project-card[data-flf-dim~="age"] { background: repeating-linear-gradient(135deg, #f4f4f4 0 8px, #e4e4e4 8px 16px) !important; }
+        .project-card[data-flf-dim~="age"] > * { filter: grayscale(1); opacity: .6; }
+        /* Stichwort & Co.: stark blass */
+        .project-card[data-flf-dim~="kw"] > * { opacity: .3; }
+        .project-card[data-flf="dim"]:hover > * { opacity: .85; }
         .project-card[data-flf-hl] { outline: 3px solid #f5b700; background: #fffbea; }
         .project-card[data-flf-reason]::before { content: attr(data-flf-reason); position: absolute; top: 2px; left: 8px;
           font: 11px sans-serif; color: #a33; z-index: 1; }
@@ -212,6 +233,9 @@
   //   scope 'shared' = gilt auf beiden Seiten, 'fl' = nur freelance.de, 'fm' = nur freelancermap.de
   //   type: list (ein Eintrag pro Zeile), number, date, bool
   // ===========================================================================
+  // Kategorien für die Optik beim Ausgrauen: kw = Stichwort & Co., age = Alter, seen = gesehen
+  const CATS = ['kw', 'age', 'seen'];
+
   const FILTERS = [
     { scope: 'shared', key: 'title',     type: 'list',   label: 'Titel ausschließen' },
     { scope: 'shared', key: 'company',   type: 'list',   label: 'Firma ausschließen' },
@@ -219,9 +243,10 @@
     { scope: 'shared', key: 'startFrom', type: 'date',   label: 'Projektstart ab … ausschließen' },
     { scope: 'shared', key: 'anue',      type: 'bool',   label: 'Arbeitnehmerüberlassung' },
     { scope: 'shared', key: 'remote',    type: 'bool',   label: 'Ohne Remote-Möglichkeit' },
+    { scope: 'shared', key: 'seen',      type: 'bool',   label: 'Bereits gesehen', cat: 'seen', def: true, defMode: 'dim' },
     { scope: 'fl',     key: 'skill',     type: 'list',   label: 'Skill ausschließen' },
-    { scope: 'fl',     key: 'maxAge',    type: 'number', label: 'Veröffentlicht vor mehr als … Tagen' },
-    { scope: 'fm',     key: 'maxAge',    type: 'number', label: 'Veröffentlicht vor mehr als … Tagen' },
+    { scope: 'fl',     key: 'maxAge',    type: 'number', label: 'Veröffentlicht vor mehr als … Tagen', cat: 'age' },
+    { scope: 'fm',     key: 'maxAge',    type: 'number', label: 'Veröffentlicht vor mehr als … Tagen', cat: 'age' },
     { scope: 'fm',     key: 'minRemote', type: 'number', label: 'Remote-Anteil unter … %' },
     { scope: 'fm',     key: 'perm',      type: 'bool',   label: 'Festanstellung' },
   ];
@@ -240,8 +265,8 @@
     }
     for (const f of FILTERS) {
       const g = s[f.scope];
-      if (g.values[f.key] === undefined) g.values[f.key] = f.type === 'bool' ? false : '';
-      if (!g.modes[f.key]) g.modes[f.key] = 'hide';
+      if (g.values[f.key] === undefined) g.values[f.key] = f.def ?? (f.type === 'bool' ? false : '');
+      if (!g.modes[f.key]) g.modes[f.key] = f.defMode || 'hide';
     }
     return s;
   }
@@ -250,6 +275,40 @@
   const val = (f) => settings[f.scope].values[f.key];
   const mode = (f) => settings[f.scope].modes[f.key];
   const siteVal = (key) => settings[siteKey].values[key];
+
+  // ===========================================================================
+  // Gesehene Anzeigen: je Seite { id: Zeitstempel }, Einträge älter als 180 Tage werden verworfen
+  // ===========================================================================
+  const SEEN_KEY = 'seen_' + siteKey, UNDO_KEY = 'seenUndo_' + siteKey;
+  const SEEN_MAX_AGE = 180 * 86400000;
+  let seen = GM_getValue(SEEN_KEY, {});
+  (function prune() {
+    const now = Date.now();
+    let changed = false;
+    for (const id in seen) if (now - seen[id] > SEEN_MAX_AGE) { delete seen[id]; changed = true; }
+    if (changed) GM_setValue(SEEN_KEY, seen);
+  })();
+  const reloadSeen = () => { seen = GM_getValue(SEEN_KEY, {}); };
+  function markSeen(ids) {
+    reloadSeen();
+    const now = Date.now();
+    ids.forEach((id) => (seen[id] = now));
+    GM_setValue(SEEN_KEY, seen);
+    GM_setValue(UNDO_KEY, ids);
+  }
+  function undoLastSeen() {
+    reloadSeen();
+    const ids = GM_getValue(UNDO_KEY, []);
+    ids.forEach((id) => delete seen[id]);
+    GM_setValue(SEEN_KEY, seen);
+    GM_setValue(UNDO_KEY, []);
+    return ids.length;
+  }
+  function clearSeen() {
+    seen = {};
+    GM_setValue(SEEN_KEY, seen);
+    GM_setValue(UNDO_KEY, []);
+  }
 
   // ===========================================================================
   // Prüfungen: liefern einen Grund (String) oder null
@@ -283,6 +342,7 @@
       return limit && d.start && d.start >= limit ? `Start ${fmt(d.start)}` : null;
     },
     anue: (d, v) => (v && d.isAnue ? 'Arbeitnehmerüberlassung' : null),
+    seen: (d, v) => (v && d.id && seen[d.id] ? `✓ gesehen am ${fmt(new Date(seen[d.id]))}` : null),
     perm: (d, v) => (v && d.isPerm ? 'Festanstellung' : null),
     remote: (d, v) => (v && d.remote === false ? 'kein Remote' : null),
     maxAge: (d, v) => {
@@ -359,14 +419,18 @@
   // ===========================================================================
   // Filter anwenden
   // ===========================================================================
+  let unseenVisible = [];
+
   function applyFilters() {
+    reloadSeen();   // Markierungen aus anderen Tabs übernehmen
     const cards = SITE.cards();
     let hiddenCount = 0, dimCount = 0;
     const all = [];
 
     cards.forEach((card) => {
       const d = SITE.read(card);
-      const hits = ACTIVE.map((f) => ({ mode: mode(f), reason: CHECKS[f.key](d, val(f)) })).filter((h) => h.reason);
+      const hits = ACTIVE.map((f) => ({ mode: mode(f), cat: f.cat || 'kw', reason: CHECKS[f.key](d, val(f)) }))
+        .filter((h) => h.reason);
       const hide = hits.some((h) => h.mode === 'hide');
       const hl = !hits.length && !!firstMatch(rules.highlight, d.title);
 
@@ -379,11 +443,14 @@
         }
         hide ? hiddenCount++ : dimCount++;
       }
-      SITE.render(card, state, reason, hl);
+      const cats = [...new Set(hits.map((h) => h.cat))];
+      SITE.render(card, state, cats, reason, hl);
       all.push({ card, d, visible: state !== 'hidden' });
     });
 
     markCutoff(all);
+    // Für „Als gesehen markieren“: angezeigte Projekte der Ergebnisliste, die noch nicht gesehen sind
+    unseenVisible = all.filter((x) => x.visible && x.d.main && x.d.id && !seen[x.d.id]).map((x) => x.d.id);
     updateCounter(hiddenCount, dimCount, cards.length);
   }
 
@@ -401,7 +468,11 @@
     #flf-btn { position: fixed; right: 16px; bottom: 16px; z-index: 99999; background: #242d2e; color: #fff;
       border: 0; border-radius: 20px; padding: 8px 14px; font: 600 13px sans-serif; cursor: pointer;
       box-shadow: 0 2px 6px rgba(0,0,0,.3); }
-    #flf-panel { position: fixed; right: 16px; bottom: 60px; z-index: 99999; width: 400px; max-height: 82vh;
+    #flf-seen { position: fixed; right: 16px; bottom: 56px; z-index: 99999; background: #27ae60; color: #fff;
+      border: 0; border-radius: 20px; padding: 7px 14px; font: 600 13px sans-serif; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+    #flf-seen[hidden] { display: none; }
+    #flf-panel { position: fixed; right: 16px; bottom: 100px; z-index: 99999; width: 400px; max-height: 82vh;
       overflow: auto; background: #fff; color: #222; border-radius: 8px; padding: 14px;
       box-shadow: 0 4px 16px rgba(0,0,0,.3); font: 13px sans-serif; display: none; text-align: left; }
     #flf-panel.open { display: block; }
@@ -422,6 +493,14 @@
     code { font-size: 11px; }
     .flf-hint { color: #666; font-size: 11px; margin-top: 6px; }
     button.save { margin-top: 10px; padding: 6px 12px; cursor: pointer; }
+    .legend { display: grid; grid-template-columns: 34px 1fr; gap: 5px 8px; align-items: center; margin: 4px 0 12px; font-size: 12px; }
+    .sw { height: 18px; border-radius: 3px; border: 1px solid #ccc; }
+    .sw.kw { background: #fff; opacity: .3; border-color: #888; }
+    .sw.age { background: repeating-linear-gradient(135deg, #f4f4f4 0 5px, #d8d8d8 5px 10px); }
+    .sw.seen { background: #fff; box-shadow: inset 6px 0 0 #27ae60; }
+    .seen-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .seen-tools button { font-size: 12px; padding: 3px 8px; cursor: pointer; }
+    .seen-info { font-size: 11px; color: #555; margin-top: 4px; }
   `;
 
   const modeSelect = (f) => `
@@ -445,7 +524,7 @@
       <label><input type="checkbox" id="${id}"> ${f.label}</label>${modeSelect(f)}</div></div>`;
   }
 
-  let btn, panel;
+  let btn, panel, seenBtn;
 
   function buildUI() {
     const style = document.createElement('style');
@@ -468,14 +547,36 @@
     const own = ACTIVE.filter((f) => f.scope === siteKey);
     const other = SITES[siteKey === 'fl' ? 'fm' : 'fl'].name;
 
+    seenBtn = document.createElement('button');
+    seenBtn.id = 'flf-seen';
+    seenBtn.type = 'button';
+    seenBtn.hidden = true;
+    seenBtn.title = 'Alle gerade angezeigten Projekte dieser Liste als gesehen merken';
+    seenBtn.addEventListener('click', () => {
+      if (!unseenVisible.length) return;
+      markSeen(unseenVisible);
+      applyFilters();
+    });
+
     panel = document.createElement('div');
     panel.id = 'flf-panel';
     panel.innerHTML = `
       <h4>Erweiterte Projektfilter</h4>
+      <div class="legend">
+        <span class="sw kw"></span><span>Ausgegraut durch Stichwort, Start, ANÜ, Remote …: <b>stark blass</b></span>
+        <span class="sw age"></span><span>Ausgegraut durch Alter: <b>grau schraffiert</b></span>
+        <span class="sw seen"></span><span>Ausgegraut, weil gesehen: <b>grüner Balken</b>, leicht blass</span>
+      </div>
       <fieldset class="shared">
         <legend>Gemeinsam für freelance.de und freelancermap.de
           <small>Änderungen hier gelten auch auf ${other}.</small></legend>
         ${shared.map(filterHTML).join('')}
+        <div class="flf-item" style="border-top:0;padding-top:0">
+          <div class="seen-info" id="seenInfo"></div>
+          <div class="seen-tools">
+            <button type="button" id="seenUndo">Letzte Markierung zurücknehmen</button>
+            <button type="button" id="seenClear">Alle „gesehen“-Markierungen löschen</button>
+          </div></div>
         <div class="flf-item"><div class="flf-head"><span>Titel hervorheben</span></div>
           <textarea id="highlight" spellcheck="false"></textarea></div>
       </fieldset>
@@ -492,7 +593,7 @@
         Trifft ein Projekt mehrere Filter, gewinnt „Ausblenden“.</div>
       <button type="button" class="save" id="save">Speichern &amp; anwenden</button>
     `;
-    root.append(pstyle, btn, panel);
+    root.append(pstyle, btn, seenBtn, panel);
     document.body.append(host);
 
     const $ = (id) => panel.querySelector('#' + id);
@@ -518,6 +619,27 @@
       applyFilters();
     };
     $('save').addEventListener('click', commit);
+
+    $('seenUndo').addEventListener('click', () => {
+      const n = undoLastSeen();
+      $('seenUndo').textContent = n ? `${n} zurückgenommen` : 'Nichts zurückzunehmen';
+      setTimeout(() => ($('seenUndo').textContent = 'Letzte Markierung zurücknehmen'), 2500);
+      applyFilters();
+    });
+    let clearArmed = false;
+    $('seenClear').addEventListener('click', () => {
+      if (!clearArmed) {   // zweiter Klick zur Bestätigung, ohne Browser-Dialog
+        clearArmed = true;
+        $('seenClear').textContent = `Wirklich alle ${Object.keys(seen).length} löschen?`;
+        setTimeout(() => { clearArmed = false; $('seenClear').textContent = 'Alle „gesehen“-Markierungen löschen'; }, 4000);
+        return;
+      }
+      clearArmed = false;
+      clearSeen();
+      $('seenClear').textContent = 'Gelöscht';
+      setTimeout(() => ($('seenClear').textContent = 'Alle „gesehen“-Markierungen löschen'), 2500);
+      applyFilters();
+    });
     panel.querySelectorAll('select, input[type=checkbox], input[type=date]').forEach((el) => el.addEventListener('change', commit));
   }
 
@@ -529,6 +651,14 @@
     if (dimmed) parts.push(`${dimmed} ausgegraut`);
     const label = parts.length ? `Filter (${parts.join(', ')} von ${total})` : 'Filter';
     if (btn.textContent !== label) btn.textContent = label;
+
+    const n = unseenVisible.length;
+    seenBtn.hidden = !n;
+    const sl = `✓ ${n} angezeigte als gesehen markieren`;
+    if (seenBtn.textContent !== sl) seenBtn.textContent = sl;
+    const info = panel.querySelector('#seenInfo');
+    const il = `${Object.keys(seen).length} Anzeigen auf ${SITE.name} als gesehen gespeichert (werden nach 180 Tagen vergessen).`;
+    if (info && info.textContent !== il) info.textContent = il;
   }
 
   // ===========================================================================
