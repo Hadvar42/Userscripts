@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Projektbörsen – Erweiterte Projektfilter
 // @namespace    https://github.com/Hadvar42/Userscripts
-// @version      2.2.0
+// @version      2.2.1
 // @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung, bereits gesehene Anzeigen – pro Filter ausblenden oder ausgrauen.
 // @match        https://www.freelance.de/*
 // @match        https://freelance.de/*
@@ -22,7 +22,7 @@
   // Hilfsfunktionen
   // ===========================================================================
   const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
-  const fmt = (d) => d.toLocaleDateString('de-DE');
+  const fmt = (d) => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });   // 01.12.2026
 
   function parseRules(text) {
     return String(text || '')
