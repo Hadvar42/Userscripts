@@ -2,13 +2,20 @@
 
 > **Hinweis:** Die Skripte und übrigen Inhalte dieses Repositorys wurden mit KI-Unterstützung (Claude von Anthropic) erstellt.
 
+| Skript | Seite | Installieren |
+|---|---|---|
+| [Projektfilter](#projektfilter) | freelance.de, freelancermap.de | [projektfilter.user.js](https://raw.githubusercontent.com/Hadvar42/Userscripts/main/projektfilter.user.js) |
+| [Imgur – Weiter/Zurück folgt der Galerie](#imgur--weiterzurück-folgt-der-galerie) | imgur.com | [imgur-weiter-wie-raster.user.js](https://raw.githubusercontent.com/Hadvar42/Userscripts/main/imgur-weiter-wie-raster.user.js) |
+
+Mit installiertem [Tampermonkey](https://www.tampermonkey.net/) öffnet ein Klick auf den Installieren-Link den Installationsdialog. Updates holt sich Tampermonkey danach selbst über `@updateURL`.
+
+## Projektfilter
+
 Tampermonkey-Skript mit zusätzlichen Filtern für die Freelancer-Projektbörsen [freelance.de](https://www.freelance.de/projekte) und [freelancermap.de](https://www.freelancermap.de/projekte).
 
 **Installieren:** [projektfilter.user.js](https://raw.githubusercontent.com/Hadvar42/Userscripts/main/projektfilter.user.js)
 
-Mit installiertem [Tampermonkey](https://www.tampermonkey.net/) öffnet ein Klick auf den Link den Installationsdialog. Updates holt sich Tampermonkey danach selbst über `@updateURL`.
-
-## Funktionen
+### Funktionen
 
 Auf den Projektseiten erscheint unten rechts ein Button **Filter** mit dem Einstellungsfenster. Jeder Filter lässt sich einzeln auf **Ausblenden** oder **Ausgrauen** stellen.
 
@@ -31,6 +38,14 @@ Ausgegraute Projekte sind nach Ursache unterscheidbar: **stark blass** = Stichwo
 | Skills ausschließen | ✓ | – (Liste zeigt keine Skills) |
 | Mindest-Remote-Anteil in Prozent | – (Seite zeigt nur Remote ja/nein) | ✓ |
 | Festanstellung ausschließen | – | ✓ |
+
+## Imgur – Weiter/Zurück folgt der Galerie
+
+**Installieren:** [imgur-weiter-wie-raster.user.js](https://raw.githubusercontent.com/Hadvar42/Userscripts/main/imgur-weiter-wie-raster.user.js)
+
+Öffnet man auf Imgur (z. B. [Hot → Viral](https://imgur.com/hot/viral)) eine Kachel aus der Mitte der Galerie, springt „Next“ normalerweise zum ersten Post statt zum nächsten. Das Skript merkt sich beim Klick auf eine Kachel die Reihenfolge der geladenen Kacheln; auf der Post-Seite führen dann **Next**, **Previous** und die Pfeiltasten **← →** zur Nachbarkachel. Funktioniert auch mit Mittelklick bzw. Strg+Klick (neuer Tab).
+
+Ist der Post nicht in der gemerkten Galerie, das Ende der geladenen Kacheln erreicht oder der Klick älter als 6 Stunden, gilt wieder Imgurs eigenes Verhalten.
 
 ## Entwicklung
 
