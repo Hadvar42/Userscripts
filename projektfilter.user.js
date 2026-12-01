@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Projektbörsen – Erweiterte Projektfilter
 // @namespace    https://github.com/Hadvar42/Userscripts
-// @version      2.1.0
+// @version      2.2.0
 // @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung, bereits gesehene Anzeigen – pro Filter ausblenden oder ausgrauen.
 // @match        https://www.freelance.de/*
 // @match        https://freelance.de/*
@@ -245,8 +245,8 @@
     { scope: 'shared', key: 'remote',    type: 'bool',   label: 'Ohne Remote-Möglichkeit' },
     { scope: 'shared', key: 'seen',      type: 'bool',   label: 'Bereits gesehen', cat: 'seen', def: true, defMode: 'dim' },
     { scope: 'fl',     key: 'skill',     type: 'list',   label: 'Skill ausschließen' },
-    { scope: 'fl',     key: 'maxAge',    type: 'number', label: 'Veröffentlicht vor mehr als … Tagen', cat: 'age' },
-    { scope: 'fm',     key: 'maxAge',    type: 'number', label: 'Veröffentlicht vor mehr als … Tagen', cat: 'age' },
+    { scope: 'fl',     key: 'maxAge',    type: 'number', label: 'Veröffentlicht vor mehr als … Tagen', cat: 'age', toggle: true },
+    { scope: 'fm',     key: 'maxAge',    type: 'number', label: 'Veröffentlicht vor mehr als … Tagen', cat: 'age', toggle: true },
     { scope: 'fm',     key: 'minRemote', type: 'number', label: 'Remote-Anteil unter … %' },
     { scope: 'fm',     key: 'perm',      type: 'bool',   label: 'Festanstellung' },
   ];
@@ -266,6 +266,8 @@
     for (const f of FILTERS) {
       const g = s[f.scope];
       if (g.values[f.key] === undefined) g.values[f.key] = f.def ?? (f.type === 'bool' ? false : '');
+      // Filter mit Ein/Aus-Schalter: bisherige Einstellungen bleiben aktiv
+      if (f.toggle && g.values[f.key + 'On'] === undefined) g.values[f.key + 'On'] = true;
       if (!g.modes[f.key]) g.modes[f.key] = f.defMode || 'hide';
     }
     return s;
@@ -273,6 +275,7 @@
   const settings = loadSettings();
   const save = () => GM_setValue('settings', settings);
   const val = (f) => settings[f.scope].values[f.key];
+  const isOn = (f) => !f.toggle || settings[f.scope].values[f.key + 'On'] !== false;
   const mode = (f) => settings[f.scope].modes[f.key];
   const siteVal = (key) => settings[siteKey].values[key];
 
@@ -373,6 +376,7 @@
     });
     document.querySelectorAll('[data-flf-cutoff-list]').forEach((el) => el.removeAttribute('data-flf-cutoff-list'));
 
+    if (siteVal('maxAgeOn') === false) return;
     const n = parseInt(siteVal('maxAge'), 10);
     if (isNaN(n)) return;
 
@@ -429,7 +433,7 @@
 
     cards.forEach((card) => {
       const d = SITE.read(card);
-      const hits = ACTIVE.map((f) => ({ mode: mode(f), cat: f.cat || 'kw', reason: CHECKS[f.key](d, val(f)) }))
+      const hits = ACTIVE.filter(isOn).map((f) => ({ mode: mode(f), cat: f.cat || 'kw', reason: CHECKS[f.key](d, val(f)) }))
         .filter((h) => h.reason);
       const hide = hits.some((h) => h.mode === 'hide');
       const hl = !hits.length && !!firstMatch(rules.highlight, d.title);
@@ -488,6 +492,8 @@
     select { font-size: 12px; }
     textarea { width: 100%; height: 50px; margin-top: 4px; font: 12px monospace; }
     input[type=number] { width: 56px; margin: 0 3px; }
+    .flf-item.off .flf-head > span { color: #999; }
+    .flf-item.off input[type=number], .flf-item.off select { opacity: .5; }
     input[type=date] { margin: 0 3px; font-size: 12px; }
     input[type=checkbox] { margin: 0 4px 0 0; vertical-align: middle; }
     code { font-size: 11px; }
@@ -518,6 +524,10 @@
     if (f.type === 'number' || f.type === 'date') {
       const [a, b] = f.label.split('…');
       const input = f.type === 'number' ? `<input type="number" min="0" id="${id}">` : `<input type="date" id="${id}">`;
+      if (f.toggle) {
+        return `<div class="flf-item" id="item-${fid(f)}"><div class="flf-head">
+          <span><input type="checkbox" id="on-${fid(f)}" title="Filter ein/aus">${a}${input}${b}</span>${modeSelect(f)}</div></div>`;
+      }
       return `<div class="flf-item"><div class="flf-head"><span>${a}${input}${b}</span>${modeSelect(f)}</div></div>`;
     }
     return `<div class="flf-item"><div class="flf-head">
@@ -602,6 +612,10 @@
       if (f.type === 'bool') el.checked = !!val(f);
       else el.value = val(f);
       $('mode-' + fid(f)).value = mode(f);
+      if (f.toggle) {
+        $('on-' + fid(f)).checked = isOn(f);
+        $('item-' + fid(f)).classList.toggle('off', !isOn(f));
+      }
     }
     $('highlight').value = settings.highlight;
     $('showHidden').checked = settings.showHidden;
@@ -611,6 +625,10 @@
         const el = $('val-' + fid(f));
         settings[f.scope].values[f.key] = f.type === 'bool' ? el.checked : el.value.trim();
         settings[f.scope].modes[f.key] = $('mode-' + fid(f)).value;
+        if (f.toggle) {
+          settings[f.scope].values[f.key + 'On'] = $('on-' + fid(f)).checked;
+          $('item-' + fid(f)).classList.toggle('off', !isOn(f));
+        }
       }
       settings.highlight = $('highlight').value;
       settings.showHidden = $('showHidden').checked;
