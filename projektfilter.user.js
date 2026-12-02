@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Projektbörsen – Erweiterte Projektfilter
 // @namespace    https://github.com/Hadvar42/Userscripts
-// @version      2.3.1
+// @version      2.3.2
 // @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung, bereits gesehene Anzeigen – pro Filter ausblenden oder ausgrauen.
 // @match        https://www.freelance.de/*
 // @match        https://freelance.de/*
@@ -692,22 +692,27 @@
     panel.querySelectorAll('select, input[type=checkbox], input[type=date]').forEach((el) => el.addEventListener('change', commit));
   }
 
-  // Oberkante für „Gesehen“-Knopf/Hinweis: knapp unter einer festen Kopfzeile der Seite
+  // Oberkante für „Gesehen“-Knopf/Hinweis: knapp unter der gerade sichtbaren Kopfzeile der Seite
+  // (mitwandernd bei freelancermap, beim Scrollen verschwindend bei freelance.de)
   function headerBottom() {
     let bottom = 0;
-    for (const el of document.querySelectorAll('header, [class*="header"], nav')) {
-      const pos = getComputedStyle(el).position;
-      if (pos !== 'fixed' && pos !== 'sticky') continue;
+    for (const el of document.querySelectorAll('header, app-header, [class*="header"], nav')) {
       const r = el.getBoundingClientRect();
-      if (r.top <= 1 && r.bottom > bottom && r.bottom < innerHeight / 2) bottom = r.bottom;
+      if (r.top < 100 && r.bottom > bottom && r.bottom < innerHeight / 2) bottom = r.bottom;
     }
     return Math.round(bottom);
   }
+  function positionSeenUI() {
+    if (!seenBtn) return;
+    const top = (headerBottom() + 12) + 'px';
+    if (seenBtn.style.top !== top) { seenBtn.style.top = top; toast.style.top = top; }
+  }
+  addEventListener('scroll', positionSeenUI, { passive: true });
+  addEventListener('resize', positionSeenUI, { passive: true });
 
   function updateCounter(hidden, dimmed, total) {
     if (!btn) return;
-    const top = (headerBottom() + 12) + 'px';
-    if (seenBtn.style.top !== top) { seenBtn.style.top = top; toast.style.top = top; }
+    positionSeenUI();
     btn.style.display = total || panel.classList.contains('open') ? '' : 'none';
     const parts = [];
     if (hidden) parts.push(`${hidden} ausgeblendet`);
