@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Projektbörsen – Erweiterte Projektfilter
 // @namespace    https://github.com/Hadvar42/Userscripts
-// @version      2.2.1
+// @version      2.3.0
 // @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung, bereits gesehene Anzeigen – pro Filter ausblenden oder ausgrauen.
 // @match        https://www.freelance.de/*
 // @match        https://freelance.de/*
@@ -472,11 +472,20 @@
     #flf-btn { position: fixed; right: 16px; bottom: 16px; z-index: 99999; background: #242d2e; color: #fff;
       border: 0; border-radius: 20px; padding: 8px 14px; font: 600 13px sans-serif; cursor: pointer;
       box-shadow: 0 2px 6px rgba(0,0,0,.3); }
-    #flf-seen { position: fixed; right: 16px; bottom: 56px; z-index: 99999; background: #27ae60; color: #fff;
+    /* „Gesehen“-Knopf und Rückgängig-Hinweis oben rechts, unterhalb der Kopfzeile der Seiten */
+    #flf-seen { position: fixed; right: 16px; top: 130px; z-index: 99999; background: #27ae60; color: #fff;
       border: 0; border-radius: 20px; padding: 7px 14px; font: 600 13px sans-serif; cursor: pointer;
       box-shadow: 0 2px 6px rgba(0,0,0,.3); }
-    #flf-seen[hidden] { display: none; }
-    #flf-panel { position: fixed; right: 16px; bottom: 100px; z-index: 99999; width: 400px; max-height: 82vh;
+    #flf-seen[hidden], #flf-toast[hidden] { display: none; }
+    #flf-toast { position: fixed; right: 16px; top: 130px; z-index: 100000; display: flex; align-items: center; gap: 10px;
+      background: #242d2e; color: #fff; border-radius: 8px; padding: 8px 8px 8px 14px; font: 13px sans-serif;
+      box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+    #flf-toast button { background: #f5b700; color: #222; border: 0; border-radius: 5px; padding: 5px 10px;
+      font: 700 13px sans-serif; cursor: pointer; }
+    #flf-toast .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: #f5b700; border-radius: 0 0 0 8px;
+      animation: flf-countdown linear forwards; }
+    @keyframes flf-countdown { from { width: 100%; } to { width: 0; } }
+    #flf-panel { position: fixed; right: 16px; bottom: 60px; z-index: 99999; width: 400px; max-height: 82vh;
       overflow: auto; background: #fff; color: #222; border-radius: 8px; padding: 14px;
       box-shadow: 0 4px 16px rgba(0,0,0,.3); font: 13px sans-serif; display: none; text-align: left; }
     #flf-panel.open { display: block; }
@@ -534,7 +543,7 @@
       <label><input type="checkbox" id="${id}"> ${f.label}</label>${modeSelect(f)}</div></div>`;
   }
 
-  let btn, panel, seenBtn;
+  let btn, panel, seenBtn, toast;
 
   function buildUI() {
     const style = document.createElement('style');
@@ -564,9 +573,31 @@
     seenBtn.title = 'Alle gerade angezeigten Projekte dieser Liste als gesehen merken';
     seenBtn.addEventListener('click', () => {
       if (!unseenVisible.length) return;
+      const n = unseenVisible.length;
       markSeen(unseenVisible);
       applyFilters();
+      showUndoToast(n);
     });
+
+    // Rückgängig-Hinweis nach dem Markieren (verschwindet nach 15 Sekunden)
+    const UNDO_MS = 15000;
+    toast = document.createElement('div');
+    toast.id = 'flf-toast';
+    toast.hidden = true;
+    let toastTimer;
+    function showUndoToast(n) {
+      toast.innerHTML = `<span>✓ ${n} als gesehen markiert</span><button type="button">Rückgängig</button>
+        <span class="bar" style="animation-duration:${UNDO_MS}ms"></span>`;
+      toast.querySelector('button').addEventListener('click', () => {
+        clearTimeout(toastTimer);
+        toast.hidden = true;
+        undoLastSeen();
+        applyFilters();
+      });
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => (toast.hidden = true), UNDO_MS);
+    }
 
     panel = document.createElement('div');
     panel.id = 'flf-panel';
@@ -603,7 +634,7 @@
         Trifft ein Projekt mehrere Filter, gewinnt „Ausblenden“.</div>
       <button type="button" class="save" id="save">Speichern &amp; anwenden</button>
     `;
-    root.append(pstyle, btn, seenBtn, panel);
+    root.append(pstyle, btn, seenBtn, toast, panel);
     document.body.append(host);
 
     const $ = (id) => panel.querySelector('#' + id);
@@ -671,7 +702,7 @@
     if (btn.textContent !== label) btn.textContent = label;
 
     const n = unseenVisible.length;
-    seenBtn.hidden = !n;
+    seenBtn.hidden = !n || !toast.hidden;   // solange der Rückgängig-Hinweis steht, nicht doppelt
     const sl = `✓ ${n} angezeigte als gesehen markieren`;
     if (seenBtn.textContent !== sl) seenBtn.textContent = sl;
     const info = panel.querySelector('#seenInfo');
