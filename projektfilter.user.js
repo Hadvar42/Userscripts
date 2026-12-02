@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Projektbörsen – Erweiterte Projektfilter
 // @namespace    https://github.com/Hadvar42/Userscripts
-// @version      2.3.0
+// @version      2.3.1
 // @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung, bereits gesehene Anzeigen – pro Filter ausblenden oder ausgrauen.
 // @match        https://www.freelance.de/*
 // @match        https://freelance.de/*
@@ -473,11 +473,11 @@
       border: 0; border-radius: 20px; padding: 8px 14px; font: 600 13px sans-serif; cursor: pointer;
       box-shadow: 0 2px 6px rgba(0,0,0,.3); }
     /* „Gesehen“-Knopf und Rückgängig-Hinweis oben rechts, unterhalb der Kopfzeile der Seiten */
-    #flf-seen { position: fixed; right: 16px; top: 130px; z-index: 99999; background: #27ae60; color: #fff;
+    #flf-seen { position: fixed; right: 16px; top: 16px; z-index: 99999; background: #27ae60; color: #fff;
       border: 0; border-radius: 20px; padding: 7px 14px; font: 600 13px sans-serif; cursor: pointer;
       box-shadow: 0 2px 6px rgba(0,0,0,.3); }
     #flf-seen[hidden], #flf-toast[hidden] { display: none; }
-    #flf-toast { position: fixed; right: 16px; top: 130px; z-index: 100000; display: flex; align-items: center; gap: 10px;
+    #flf-toast { position: fixed; right: 16px; top: 16px; z-index: 100000; display: flex; align-items: center; gap: 10px;
       background: #242d2e; color: #fff; border-radius: 8px; padding: 8px 8px 8px 14px; font: 13px sans-serif;
       box-shadow: 0 2px 10px rgba(0,0,0,.35); }
     #flf-toast button { background: #f5b700; color: #222; border: 0; border-radius: 5px; padding: 5px 10px;
@@ -692,8 +692,22 @@
     panel.querySelectorAll('select, input[type=checkbox], input[type=date]').forEach((el) => el.addEventListener('change', commit));
   }
 
+  // Oberkante für „Gesehen“-Knopf/Hinweis: knapp unter einer festen Kopfzeile der Seite
+  function headerBottom() {
+    let bottom = 0;
+    for (const el of document.querySelectorAll('header, [class*="header"], nav')) {
+      const pos = getComputedStyle(el).position;
+      if (pos !== 'fixed' && pos !== 'sticky') continue;
+      const r = el.getBoundingClientRect();
+      if (r.top <= 1 && r.bottom > bottom && r.bottom < innerHeight / 2) bottom = r.bottom;
+    }
+    return Math.round(bottom);
+  }
+
   function updateCounter(hidden, dimmed, total) {
     if (!btn) return;
+    const top = (headerBottom() + 12) + 'px';
+    if (seenBtn.style.top !== top) { seenBtn.style.top = top; toast.style.top = top; }
     btn.style.display = total || panel.classList.contains('open') ? '' : 'none';
     const parts = [];
     if (hidden) parts.push(`${hidden} ausgeblendet`);
