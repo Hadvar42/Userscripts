@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Projektbörsen – Erweiterte Projektfilter
 // @namespace    https://github.com/Hadvar42/Userscripts
-// @version      2.3.2
+// @version      2.3.3
 // @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung, bereits gesehene Anzeigen – pro Filter ausblenden oder ausgrauen.
 // @match        https://www.freelance.de/*
 // @match        https://freelance.de/*
@@ -579,8 +579,8 @@
       showUndoToast(n);
     });
 
-    // Rückgängig-Hinweis nach dem Markieren (verschwindet nach 15 Sekunden)
-    const UNDO_MS = 15000;
+    // Rückgängig-Hinweis nach dem Markieren (verschwindet nach 5 Sekunden)
+    const UNDO_MS = 5000;
     toast = document.createElement('div');
     toast.id = 'flf-toast';
     toast.hidden = true;
