@@ -1,0 +1,64 @@
+# CLAUDE.md – Hinweise für die Arbeit an diesem Repository
+
+Tampermonkey-Userscripts von Henning (GitHub: Hadvar42). Er nutzt **Firefox mit Tampermonkey** und installiert die Skripte über die Raw-URLs dieses Repositorys; Updates holt Tampermonkey selbst über `@updateURL`. Kommunikation auf Deutsch.
+
+## Arbeitsregeln
+
+- **Bei jeder Änderung an einem Skript `@version` erhöhen** (SemVer: Fehlerbehebung = Patch, neue Funktion = Minor). Sonst bekommt Tampermonkey kein Update.
+- `@updateURL`/`@downloadURL` zeigen auf `https://raw.githubusercontent.com/Hadvar42/Userscripts/main/<datei>`. GitHub cached Raw-Dateien ca. 5 Minuten – direkt nach dem Push findet Tampermonkey evtl. noch die alte Version.
+- Commits mit der noreply-Adresse: `Henning Daum <358280082+Hadvar42@users.noreply.github.com>` (die private Adresse gehört nicht ins öffentliche Repo). Commit-Messages auf Deutsch.
+- README.md beschreibt die Funktionen für Nutzer; bei neuen Funktionen mitpflegen. Der Hinweis auf KI-Erstellung oben in der README bleibt.
+- Bestehende Nutzereinstellungen (GM-Speicher) bei Änderungen am Einstellungsformat übernehmen bzw. sinnvoll vorbelegen – nichts stillschweigend zurücksetzen.
+
+## projektfilter.user.js
+
+Ein Skript für **freelance.de** und **freelancermap.de** (vorher zwei getrennte Skripte, in 2.0.0 zusammengeführt, damit die Ausschlusslisten in *einem* GM-Speicher liegen – GM-Speicher ist pro Skript, nicht pro Domain).
+
+### Aufbau
+
+- `SITES.fl` / `SITES.fm`: Adapter je Seite mit `cards()`, `read(card)` → einheitliches Objekt (`id, title, company, location, skills, isAnue, isPerm, remote, remotePct, start, posted, top, main`), `render(card, state, cats, reason, hl)` und seiteneigenem `css`.
+- `FILTERS`: Definition aller Filter mit `scope` (`shared` = beide Seiten, `fl`, `fm`), `type` (`list`, `number`, `date`, `bool`), optional `cat` (Optik beim Ausgrauen: `kw`, `age`, `seen`), `toggle` (Ein/Aus-Schalter), `def`/`defMode`.
+- `CHECKS`: je Filter eine Funktion `(d, wert) → Grund | null`.
+- Einstellungen: `GM_getValue('settings')` = `{ shared|fl|fm: { values, modes }, highlight, showHidden }`. Gesehene Anzeigen separat: `seen_fl` / `seen_fm` (`{ id: zeitstempel }`, 180 Tage), letzte Markierung für Rückgängig in `seenUndo_<site>`.
+- Einstellungsfenster, Filter-Knopf, „Gesehen“-Knopf und Rückgängig-Hinweis liegen im **Shadow DOM** (`#flf-host`), weil freelancermap Checkboxen per Seiten-CSS versteckt.
+- Aktualisierung: `MutationObserver` (childList, subtree, characterData) mit 150 ms Entprellung **plus** `setInterval` 1 s als Sicherheitsnetz. Deshalb schreibt `render` nur bei Änderungen (`setAttr` vergleicht vorher), sonst entstehen Endlosschleifen.
+
+### freelance.de (Angular)
+
+- Karten: `search-project-card`; Titel `h3`, Firma `h3 + small`, Vertragsart-Etikett `small.badge` („Arbeitnehmerüberlassung“, „Direktkunden-Projekt“), Skills `a.badge`.
+- Infos über Icons in `li`: `fa-calendar-star` = Projektstart, `fa-map-marker-alt` = Ort, `fa-laptop-house` = Remote (nur ja/nein), `fa-history` = veröffentlicht/aktualisiert (`17.11.2026 14:42`).
+- ID aus dem Link `/projekte/projekt-<id>-…`.
+- Zustand über Klassen (`flf-hidden`, `flf-dim-kw|age|seen`, `flf-highlight`); Begründung als vorangestelltes `div.flf-reason` (Angular verträgt das). Der Observer ignoriert Mutationen an `.flf-reason`.
+- Suchagenten: `/projekte?searchAgentId=…` benutzt dieselben Karten → funktioniert. Die Übersicht `/search/searchagent.php` ist alte PHP-Optik (`.searchagent-results [id^=object_id_]`) und bewusst **nicht** unterstützt (Henning braucht sie nicht).
+- Kopfzeile scrollt mit der Seite weg (nicht fixiert); Seite scrollt mit `scroll-behavior: smooth` → in Tests `scrollTo({ top, behavior: 'instant' })`.
+- **CSP blockiert `fetch` zu raw.githubusercontent.com** – Live-Tests durch Nachladen des Skripts aus GitHub gehen hier nicht.
+
+### freelancermap.de (React)
+
+- Karten: `.project-card`; Felder über `[data-testid=…]`: `title` (Link `/projekt/<slug>-<id>`, ID ist die Endnummer, sonst der Pfad), `city`, `remoteInPercent` („100% Remote“, „60% Remote“, „Vor Ort“), `type` (Vertragsart), `beginningMonth`/`beginningText` („1/2027“, „ab sofort“), `created` (Datum **oder nur Uhrzeit „13:06“ = heute**), `top-project` (bezahltes Top-Projekt).
+- **React: keine Elemente in Karten einfügen**, nur `data-flf*`-Attribute setzen; Begründung und Linien über `::before`/`::after` mit `attr()`.
+- React verwendet Karten-Knoten beim Blättern wieder (Text ändert sich → `characterData`).
+- **„Ähnliche Projekte“** (`.similar-projects`, außerhalb von `#project-search-result`) werden nachgeladen und haben alte Daten → zählen für die Altersgrenze nicht (`main`). Top-Projekte (oben, nicht nach Datum sortiert) ebenfalls nicht.
+- Kopfzeile ist sticky (Unterkante ca. 160 px); der „Gesehen“-Knopf rastet per `headerBottom()` darunter ein.
+- Blättern: Paginierung `.paginator-item` (Desktop-Variante mit `offsetParent`); URL-Parameter `pagenr` wirkt nur angemeldet. Ohne Anmeldung zeigt freelancermap nur Seite 1.
+
+### Altersgrenze (Linie „Ab hier älter als N Tage“)
+
+- Die Sortierung „neue Projekte zuerst“ ist **nicht streng** (einzelne ältere Ausreißer zwischen neueren). Daher: Beginn des Endstücks der Liste suchen, ab dem nur noch zu alte Projekte kommen (`markCutoff`), nicht „erstes altes Projekt“.
+- Varianten: `before` (rote Linie über dem ersten alten sichtbaren Projekt), `after` (unter dem letzten sichtbaren, wenn die alten ausgeblendet sind), `pending` (grau gestrichelt: noch nichts zu Altes auf dieser Seite), `data-flf-cutoff-list` am Container (alle Projekte der Seite alt und ausgeblendet).
+- Debug-Ausgabe: `console.debug('[Projektfilter] Altersgrenze', …)` nur bei Änderungen.
+
+### Reguläre Ausdrücke in den Listen
+
+Eintrag `/muster/flags` = RegExp (Flag `g` wird entfernt), sonst „enthält“, ohne Groß-/Kleinschreibung. `\b` kennt keine Umlaute – für Wortgrenzen mit Umlaut `(?<!\p{L})…(?!\p{L})` mit Flag `u`.
+
+## Testen
+
+- **Offline mit Playwright** (Chrome) gegen gespeicherte Seiten: Seite per `page.route` unter der echten URL (`https://www.freelancermap.de/test`) ausliefern, damit die Seitenerkennung über `location.hostname` greift; GM-Funktionen mit einem kleinen Shim auf `window.__store` ersetzen; dann das Skript per `add_script_tag` einspielen. Shadow DOM über `#flf-host >> #id` ansprechen.
+- **Live auf freelancermap**: Skript aus einem bestimmten Commit laden (`raw.githubusercontent.com/Hadvar42/Userscripts/<commit>/projektfilter.user.js`, umgeht den Cache), GM-Shim setzen, per `eval` ausführen; Blättern per Klick auf die Paginierung und Zustände mehrmals pro Sekunde protokollieren (Flackern erkennen!).
+- **Live auf freelance.de** nur Teilprüfungen (Selektoren/DOM per Skript auslesen), wegen CSP.
+- Echte Nutzung in Firefox/Tampermonkey kann nur Henning prüfen – nach Änderungen sagen, was live getestet wurde und was nicht.
+
+## imgur-weiter-wie-raster.user.js
+
+Eigenes, unabhängiges Skript (in einer anderen Sitzung entstanden): Weiter/Zurück in Imgur folgt der Reihenfolge der zuletzt angeklickten Galerie.
