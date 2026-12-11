@@ -21,7 +21,7 @@ Auf den Projektseiten erscheint unten rechts ein Button **Filter** mit dem Einst
 
 Ausgegraute Projekte sind nach Ursache unterscheidbar: **stark blass** = Stichwort, Start, ANÜ, Remote usw.; **grau schraffiert** = zu alt; **grüner Balken links** = bereits gesehen.
 
-**Gemeinsam für beide Seiten** (einmal eingeben, gilt überall):
+**Gemeinsam für beide Seiten** (einmal eingeben, gilt überall – auch in bereits offenen Tabs der anderen Seite):
 
 - Stichwörter im Titel, in der Firma oder im Ort ausschließen (Text oder `/regulärer Ausdruck/i`)
 - Projektstart ab einem Datum ausschließen

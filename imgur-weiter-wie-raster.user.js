@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         Imgur – Weiter/Zurück folgt der Galerie
 // @namespace    https://github.com/Hadvar42/Userscripts
-// @version      1.0.0
+// @version      1.0.1
 // @description  Wird ein Post aus einer Imgur-Galerie geöffnet, springen „Next“/„Previous“ und die Pfeiltasten zur benachbarten Kachel dieser Galerie statt zum ersten Post.
 // @match        https://imgur.com/*
 // @grant        none
 // @run-at       document-start
+// @noframes
 // @homepageURL  https://github.com/Hadvar42/Userscripts
 // @updateURL    https://raw.githubusercontent.com/Hadvar42/Userscripts/main/imgur-weiter-wie-raster.user.js
 // @downloadURL  https://raw.githubusercontent.com/Hadvar42/Userscripts/main/imgur-weiter-wie-raster.user.js
@@ -17,13 +18,21 @@
   const KEY = 'tm-imgur-grid-order';
   const MAX_AGE_MS = 6 * 60 * 60 * 1000; // forget a saved grid after 6 hours
   const SKIP = new Set(['custom', 'random']);
+  const ID_RE = /^[A-Za-z0-9]+$/;   // Imgur post ids are plain letters/digits
 
   // "/gallery/some-title-AbC1234" -> "AbC1234"
   function idFromPath(path) {
     const m = String(path).match(/\/gallery\/([^/?#]+)/);
     if (!m) return null;
     const id = m[1].split('-').pop();
-    return SKIP.has(id) ? null : id;
+    return SKIP.has(id) || !ID_RE.test(id) ? null : id;
+  }
+
+  // Id of a link, but only for links on Imgur itself (not e.g. example.com/gallery/...)
+  function idFromLink(a) {
+    let url;
+    try { url = new URL(a.getAttribute('href'), location.href); } catch (e) { return null; }
+    return url.hostname === location.hostname ? idFromPath(url.pathname) : null;
   }
 
   const isPostPage = () => /^\/gallery\/[^/]+/.test(location.pathname);
@@ -34,7 +43,7 @@
     const ids = [];
     const seen = new Set();
     document.querySelectorAll('a[href*="/gallery/"]').forEach((a) => {
-      const id = idFromPath(a.getAttribute('href'));
+      const id = idFromLink(a);
       if (id && !seen.has(id)) {
         seen.add(id);
         ids.push(id);
@@ -52,7 +61,7 @@
   window.addEventListener('mousedown', (e) => {
     if (isPostPage()) return;
     const a = e.target.closest && e.target.closest('a[href*="/gallery/"]');
-    if (a && idFromPath(a.getAttribute('href'))) saveGridOrder();
+    if (a && idFromLink(a)) saveGridOrder();
   }, true);
 
   // ---------- Post page: make Next/Previous follow the saved grid ----------
@@ -60,7 +69,9 @@
   function loadGridOrder() {
     try {
       const data = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (data && Array.isArray(data.ids) && Date.now() - data.time < MAX_AGE_MS) return data.ids;
+      // localStorage is also writable by the page: only accept plain ids
+      if (data && Array.isArray(data.ids) && Date.now() - data.time < MAX_AGE_MS
+          && data.ids.every((id) => typeof id === 'string' && ID_RE.test(id))) return data.ids;
     } catch (e) { /* ignore */ }
     return null;
   }
@@ -116,7 +127,12 @@
   }
 
   function startObserver() {
-    new MutationObserver(fixLinks).observe(document.body, { childList: true, subtree: true });
+    // Imgur changes the DOM very often: fix the links at most every 100 ms
+    let timer = null;
+    new MutationObserver(() => {
+      if (timer) return;
+      timer = setTimeout(() => { timer = null; fixLinks(); }, 100);
+    }).observe(document.body, { childList: true, subtree: true });
     fixLinks();
   }
   if (document.body) startObserver();

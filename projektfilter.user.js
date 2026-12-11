@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Projektbörsen – Erweiterte Projektfilter
 // @namespace    https://github.com/Hadvar42/Userscripts
-// @version      2.3.3
+// @version      2.3.4
 // @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung, bereits gesehene Anzeigen – pro Filter ausblenden oder ausgrauen.
 // @match        https://www.freelance.de/*
 // @match        https://freelance.de/*
@@ -9,6 +9,8 @@
 // @match        https://freelancermap.de/*
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM_addValueChangeListener
+// @noframes
 // @run-at       document-idle
 // @homepageURL  https://github.com/Hadvar42/Userscripts
 // @updateURL    https://raw.githubusercontent.com/Hadvar42/Userscripts/main/projektfilter.user.js
@@ -33,7 +35,7 @@
         const m = line.match(/^\/(.+)\/([gimsuy]*)$/);
         if (m) {
           try {
-            const re = new RegExp(m[1], m[2].replace('g', ''));
+            const re = new RegExp(m[1], m[2].replace(/[gy]/g, ''));   // g und y machen test() zustandsabhängig
             return { label: line, test: (s) => re.test(s) };
           } catch (e) {
             console.warn('[Projektfilter] Ungültiger regulärer Ausdruck:', line);
@@ -181,7 +183,7 @@
           company: txt(card.querySelector('.project-card-company')),
           location: f('city'),
           skills: [],
-          isAnue: /überlassung|\bANÜ\b/i.test(type),
+          isAnue: /überlassung|\bANÜ/i.test(type),   // \b nur vorne: hinter Ü wirkt \b nicht
           isPerm: /festanstellung/i.test(type),
           remote: remotePct === null ? null : remotePct > 0,
           remotePct,
@@ -273,6 +275,8 @@
     return s;
   }
   const settings = loadSettings();
+  // Einstellungen neu aus dem Speicher lesen (Änderungen aus anderen Tabs)
+  const reloadSettings = () => Object.assign(settings, loadSettings());
   const save = () => GM_setValue('settings', settings);
   const val = (f) => settings[f.scope].values[f.key];
   const isOn = (f) => !f.toggle || settings[f.scope].values[f.key + 'On'] !== false;
@@ -292,6 +296,7 @@
     if (changed) GM_setValue(SEEN_KEY, seen);
   })();
   const reloadSeen = () => { seen = GM_getValue(SEEN_KEY, {}); };
+  const isSeen = (id) => !!id && Object.hasOwn(seen, id);   // hasOwn: keine geerbten Eigenschaften wie „constructor“
   function markSeen(ids) {
     reloadSeen();
     const now = Date.now();
@@ -332,6 +337,9 @@
     return m ? new Date(+m[1], m[2] - 1, +m[3]) : null;
   }
 
+  // Tage-Eingabe: ganze Zahl ≥ 0, sonst Filter aus
+  const parseDays = (v) => { const n = parseInt(v, 10); return n >= 0 ? n : null; };
+
   const CHECKS = {
     title: (d) => { const r = firstMatch(rules.title, d.title); return r && 'Titel: ' + r.label; },
     company: (d) => { const r = firstMatch(rules.company, d.company); return r && 'Firma: ' + r.label; },
@@ -345,12 +353,12 @@
       return limit && d.start && d.start >= limit ? `Start ${fmt(d.start)}` : null;
     },
     anue: (d, v) => (v && d.isAnue ? 'Arbeitnehmerüberlassung' : null),
-    seen: (d, v) => (v && d.id && seen[d.id] ? `✓ gesehen am ${fmt(new Date(seen[d.id]))}` : null),
+    seen: (d, v) => (v && isSeen(d.id) ? `✓ gesehen am ${fmt(new Date(seen[d.id]))}` : null),
     perm: (d, v) => (v && d.isPerm ? 'Festanstellung' : null),
     remote: (d, v) => (v && d.remote === false ? 'kein Remote' : null),
     maxAge: (d, v) => {
-      const n = parseInt(v, 10);
-      return !isNaN(n) && d.posted && daysAgo(d.posted) > n ? `älter als ${n} Tag(e) (${fmt(d.posted)})` : null;
+      const n = parseDays(v);
+      return n !== null && d.posted && daysAgo(d.posted) > n ? `älter als ${n} Tag(e) (${fmt(d.posted)})` : null;
     },
     minRemote: (d, v) => {
       const n = parseInt(v, 10);
@@ -377,8 +385,8 @@
     document.querySelectorAll('[data-flf-cutoff-list]').forEach((el) => el.removeAttribute('data-flf-cutoff-list'));
 
     if (siteVal('maxAgeOn') === false) return;
-    const n = parseInt(siteVal('maxAge'), 10);
-    if (isNaN(n)) return;
+    const n = parseDays(siteVal('maxAge'));
+    if (n === null) return;
 
     // Nur die eigentliche Ergebnisliste zählt; Top-Projekte stehen unabhängig vom Datum oben
     const list = all.filter((x) => x.d.main && !x.d.top);
@@ -454,7 +462,7 @@
 
     markCutoff(all);
     // Für „Als gesehen markieren“: angezeigte Projekte der Ergebnisliste, die noch nicht gesehen sind
-    unseenVisible = all.filter((x) => x.visible && x.d.main && x.d.id && !seen[x.d.id]).map((x) => x.d.id);
+    unseenVisible = all.filter((x) => x.visible && x.d.main && x.d.id && !isSeen(x.d.id)).map((x) => x.d.id);
     updateCounter(hiddenCount, dimCount, cards.length);
   }
 
@@ -544,6 +552,7 @@
   }
 
   let btn, panel, seenBtn, toast;
+  let refreshFromStorage = () => {};   // wird in buildUI gesetzt
 
   function buildUI() {
     const style = document.createElement('style');
@@ -560,7 +569,11 @@
     btn.id = 'flf-btn';
     btn.type = 'button';
     btn.textContent = 'Filter';
-    btn.addEventListener('click', () => panel.classList.toggle('open'));
+    btn.addEventListener('click', () => {
+      // beim Öffnen den aktuellen Stand zeigen (falls Änderungen aus anderen Tabs nicht gemeldet wurden)
+      if (!panel.classList.contains('open')) refreshFromStorage();
+      panel.classList.toggle('open');
+    });
 
     const shared = ACTIVE.filter((f) => f.scope === 'shared');
     const own = ACTIVE.filter((f) => f.scope === siteKey);
@@ -638,32 +651,49 @@
     document.body.append(host);
 
     const $ = (id) => panel.querySelector('#' + id);
-    for (const f of ACTIVE) {
-      const el = $('val-' + fid(f));
-      if (f.type === 'bool') el.checked = !!val(f);
-      else el.value = val(f);
-      $('mode-' + fid(f)).value = mode(f);
-      if (f.toggle) {
-        $('on-' + fid(f)).checked = isOn(f);
-        $('item-' + fid(f)).classList.toggle('off', !isOn(f));
-      }
-    }
-    $('highlight').value = settings.highlight;
-    $('showHidden').checked = settings.showHidden;
 
-    const commit = () => {
-      for (const f of ACTIVE) {
-        const el = $('val-' + fid(f));
-        settings[f.scope].values[f.key] = f.type === 'bool' ? el.checked : el.value.trim();
-        settings[f.scope].modes[f.key] = $('mode-' + fid(f)).value;
-        if (f.toggle) {
-          settings[f.scope].values[f.key + 'On'] = $('on-' + fid(f)).checked;
-          $('item-' + fid(f)).classList.toggle('off', !isOn(f));
-        }
+    // Alle Eingabefelder mit Lese-/Schreibfunktion für die Einstellungen.
+    // „shown“ = zuletzt angezeigter Wert → weicht das Feld davon ab, hat der Nutzer etwas geändert.
+    const fields = [];
+    const field = (el, prop, get, put) => fields.push({ el, prop, get, put, shown: null });
+    for (const f of ACTIVE) {
+      const g = (s) => s[f.scope];
+      if (f.type === 'bool') field($('val-' + fid(f)), 'checked', (s) => !!g(s).values[f.key], (s, v) => (g(s).values[f.key] = v));
+      else field($('val-' + fid(f)), 'value', (s) => g(s).values[f.key] ?? '', (s, v) => (g(s).values[f.key] = v.trim()));
+      field($('mode-' + fid(f)), 'value', (s) => g(s).modes[f.key], (s, v) => (g(s).modes[f.key] = v));
+      if (f.toggle) field($('on-' + fid(f)), 'checked', (s) => g(s).values[f.key + 'On'] !== false, (s, v) => (g(s).values[f.key + 'On'] = v));
+    }
+    field($('highlight'), 'value', (s) => s.highlight, (s, v) => (s.highlight = v));
+    field($('showHidden'), 'checked', (s) => s.showHidden, (s, v) => (s.showHidden = v));
+    const changed = (x) => x.el[x.prop] !== x.shown;
+
+    // Fenster aus den Einstellungen füllen; Felder mit ungespeicherten Eingaben bleiben unberührt
+    function syncPanel(force) {
+      for (const x of fields) {
+        if (force || !changed(x)) { x.el[x.prop] = x.get(settings); x.shown = x.el[x.prop]; }
       }
-      settings.highlight = $('highlight').value;
-      settings.showHidden = $('showHidden').checked;
+      for (const f of ACTIVE) if (f.toggle) $('item-' + fid(f)).classList.toggle('off', !isOn(f));
+    }
+    syncPanel(true);
+
+    // Neuer Stand aus dem Speicher (anderer Tab hat gespeichert) → übernehmen und anwenden
+    refreshFromStorage = () => {
+      reloadSettings();
+      compileRules();
+      syncPanel(false);
+      applyFilters();
+    };
+
+    // Speichern: frisch aus dem Speicher lesen und nur die hier geänderten Felder darüberschreiben.
+    // So überschreibt ein älterer Tab nicht, was inzwischen in einem anderen Tab gespeichert wurde.
+    const commit = () => {
+      const fresh = loadSettings();
+      for (const x of fields) {
+        if (changed(x)) { x.put(fresh, x.el[x.prop]); x.shown = x.el[x.prop]; }
+      }
+      Object.assign(settings, fresh);
       save();
+      syncPanel(false);
       compileRules();
       applyFilters();
     };
@@ -697,6 +727,7 @@
   function headerBottom() {
     let bottom = 0;
     for (const el of document.querySelectorAll('header, app-header, [class*="header"], nav')) {
+      if (el.closest('.project-card, search-project-card')) continue;   // Kopfbereiche von Projektkarten zählen nicht
       const r = el.getBoundingClientRect();
       if (r.top < 100 && r.bottom > bottom && r.bottom < innerHeight / 2) bottom = r.bottom;
     }
@@ -707,8 +738,15 @@
     const top = (headerBottom() + 12) + 'px';
     if (seenBtn.style.top !== top) { seenBtn.style.top = top; toast.style.top = top; }
   }
-  addEventListener('scroll', positionSeenUI, { passive: true });
-  addEventListener('resize', positionSeenUI, { passive: true });
+  // höchstens einmal pro Bild neu berechnen, nicht bei jedem einzelnen Scroll-Ereignis
+  let positionQueued = false;
+  const queuePosition = () => {
+    if (positionQueued) return;
+    positionQueued = true;
+    requestAnimationFrame(() => { positionQueued = false; positionSeenUI(); });
+  };
+  addEventListener('scroll', queuePosition, { passive: true });
+  addEventListener('resize', queuePosition, { passive: true });
 
   function updateCounter(hidden, dimmed, total) {
     if (!btn) return;
@@ -734,6 +772,11 @@
   // ===========================================================================
   compileRules();
   buildUI();
+
+  // In einem anderen Tab gespeicherte Einstellungen sofort übernehmen
+  if (typeof GM_addValueChangeListener === 'function') {
+    GM_addValueChangeListener('settings', (name, oldValue, newValue, remote) => { if (remote) refreshFromStorage(); });
+  }
 
   const ownNode = (n) => n.nodeType === 1
     ? n.classList.contains('flf-reason')

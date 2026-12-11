@@ -20,6 +20,8 @@ Ein Skript für **freelance.de** und **freelancermap.de** (vorher zwei getrennte
 - `FILTERS`: Definition aller Filter mit `scope` (`shared` = beide Seiten, `fl`, `fm`), `type` (`list`, `number`, `date`, `bool`), optional `cat` (Optik beim Ausgrauen: `kw`, `age`, `seen`), `toggle` (Ein/Aus-Schalter), `def`/`defMode`.
 - `CHECKS`: je Filter eine Funktion `(d, wert) → Grund | null`.
 - Einstellungen: `GM_getValue('settings')` = `{ shared|fl|fm: { values, modes }, highlight, showHidden }`. Gesehene Anzeigen separat: `seen_fl` / `seen_fm` (`{ id: zeitstempel }`, 180 Tage), letzte Markierung für Rückgängig in `seenUndo_<site>`.
+- **Mehrere Tabs:** Speichern liest die Einstellungen frisch aus dem GM-Speicher und schreibt nur die im Fenster geänderten Felder darüber (`fields[].shown` = zuletzt angezeigter Wert). `GM_addValueChangeListener('settings')` übernimmt Änderungen anderer Tabs sofort (`refreshFromStorage`); ungespeicherte Eingaben bleiben stehen. Nie wieder das ganze, beim Laden gelesene Objekt zurückschreiben – sonst überschreibt ein alter Tab neuere Listen.
+- `seen` nur über `isSeen(id)` (`Object.hasOwn`) abfragen, nicht `seen[id]` (geerbte Eigenschaften wie `constructor`).
 - Einstellungsfenster, Filter-Knopf, „Gesehen“-Knopf und Rückgängig-Hinweis liegen im **Shadow DOM** (`#flf-host`), weil freelancermap Checkboxen per Seiten-CSS versteckt.
 - Aktualisierung: `MutationObserver` (childList, subtree, characterData) mit 150 ms Entprellung **plus** `setInterval` 1 s als Sicherheitsnetz. Deshalb schreibt `render` nur bei Änderungen (`setAttr` vergleicht vorher), sonst entstehen Endlosschleifen.
 
@@ -50,11 +52,12 @@ Ein Skript für **freelance.de** und **freelancermap.de** (vorher zwei getrennte
 
 ### Reguläre Ausdrücke in den Listen
 
-Eintrag `/muster/flags` = RegExp (Flag `g` wird entfernt), sonst „enthält“, ohne Groß-/Kleinschreibung. `\b` kennt keine Umlaute – für Wortgrenzen mit Umlaut `(?<!\p{L})…(?!\p{L})` mit Flag `u`.
+Eintrag `/muster/flags` = RegExp (Flags `g` und `y` werden entfernt, sie machen `test()` zustandsabhängig), sonst „enthält“, ohne Groß-/Kleinschreibung. `\b` kennt keine Umlaute – für Wortgrenzen mit Umlaut `(?<!\p{L})…(?!\p{L})` mit Flag `u` – oder einfacher `\b` nur vor dem Wort, wenn es mit einem normalen Buchstaben beginnt (z. B. `\bANÜ`).
 
 ## Testen
 
 - **Offline mit Playwright** (Chrome) gegen gespeicherte Seiten: Seite per `page.route` unter der echten URL (`https://www.freelancermap.de/test`) ausliefern, damit die Seitenerkennung über `location.hostname` greift; GM-Funktionen mit einem kleinen Shim auf `window.__store` ersetzen; dann das Skript per `add_script_tag` einspielen. Shadow DOM über `#flf-host >> #id` ansprechen.
+- **Ohne Playwright** geht es auch mit `jsdom` (in den Scratchpad installieren): Seite mit `url: 'https://www.freelancermap.de/test'`, `runScripts: 'outside-only'`, `pretendToBeVisual: true`, GM-Shim inkl. `GM_addValueChangeListener` auf ein gemeinsames Objekt → zwei „Tabs“ lassen sich simulieren. Tests immer auch gegen die alte Version laufen lassen (müssen dort fehlschlagen).
 - **Live auf freelancermap**: Skript aus einem bestimmten Commit laden (`raw.githubusercontent.com/Hadvar42/Userscripts/<commit>/projektfilter.user.js`, umgeht den Cache), GM-Shim setzen, per `eval` ausführen; Blättern per Klick auf die Paginierung und Zustände mehrmals pro Sekunde protokollieren (Flackern erkennen!).
 - **Live auf freelance.de** nur Teilprüfungen (Selektoren/DOM per Skript auslesen), wegen CSP.
 - Echte Nutzung in Firefox/Tampermonkey kann nur Henning prüfen – nach Änderungen sagen, was live getestet wurde und was nicht.
