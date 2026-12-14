@@ -28,6 +28,7 @@ Ausgegraute Projekte sind nach Ursache unterscheidbar: **stark blass** = Stichwo
 - Arbeitnehmerüberlassung ausschließen
 - Projekte ohne Remote-Möglichkeit ausschließen
 - Wunsch-Stichwörter im Titel hervorheben
+- Gemerkte (★, blauer Rahmen) und beworbene Projekte (✉, violetter Rahmen) hervorheben – sie werden nie ausgeblendet oder ausgegraut; das Etikett nennt Filter, die sonst gegriffen hätten. Erkannt am Merken-Stern bzw. -Lesezeichen der Seite; Bewerbungen auf freelance.de liest das Skript aus „Meine Bewerbungen“ (beim Besuch und alle 30 Minuten im Hintergrund). Beides einzeln abschaltbar.
 - Bereits gesehene Anzeigen: Der grüne Knopf „✓ … angezeigte als gesehen markieren“ merkt sich alle gerade angezeigten Projekte der Liste (je Seite getrennt gespeichert, 180 Tage). Letzte Markierung lässt sich zurücknehmen.
 
 **Je Seite getrennt:**

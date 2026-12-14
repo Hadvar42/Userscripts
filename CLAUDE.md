@@ -44,6 +44,25 @@ Ein Skript für **freelance.de** und **freelancermap.de** (vorher zwei getrennte
 - Kopfzeile ist sticky (Unterkante ca. 160 px); der „Gesehen“-Knopf rastet per `headerBottom()` darunter ein.
 - Blättern: Paginierung `.paginator-item` (Desktop-Variante mit `offsetParent`); URL-Parameter `pagenr` wirkt nur angemeldet. Ohne Anmeldung zeigt freelancermap nur Seite 1.
 
+### Gemerkt / Beworben (angemeldet, erkundet 2026-12-11)
+
+Umgesetzt in 2.4.0: `read()` liefert `fav`/`applied`, `applyFilters` setzt `mark` (Vorrang vor allen Filtern, nie ausgeblendet), Schalter in `settings.marks.{fav,applied}`. freelance.de-Bewerbungen in `applied_fl` (`{ id: zeitstempel }`, 365 Tage), gelesen auf `/application/manage.php` und per Same-Origin-Abruf (nur auf Seiten mit Projektkarten, `appliedFetched_fl`, 30 min, geprüft im 1-s-Intervall). Erkennung neu eingestellter Anzeigen über Titel + Firma ist nicht umgesetzt.
+
+Nur lesen. Nie Merken-, Ausblenden- oder Bewerben-Knöpfe auslösen.
+
+**freelancermap (Trefferliste, DOM):**
+- Merken-Knopf `[data-testid=project-memo-list-button]` enthält `i.fas.fa-star` = auf der Merkliste (gemerkt **oder** beworben), `i.far.fa-star` = nicht.
+- `.project-actions-info .icon-list i.fa-envelope` = beworben; `i.fa-check-double` bzw. Kartenklasse `viewed-project` = von freelancermap als angesehen markiert.
+- Eingebettete Daten (`script[data-component-name=ProjectSearch]`, nur Erstaufruf): `initialState.meta.projectMemolistInfo[id].state` (`gemerkt`/`beworben`/…), `initialState.meta.appliedInfo[id].hasApplied`, `hasViewedProjectList[id]`.
+- Merkliste `/merkliste_projekte.html`, Reiter `folder` 0 = gemerkt, 1 = beworben, 2 = ausgeblendet. Als JSON: `/merkliste_projekte.html?folder=N&page=P&q=&json=1` → `pagination.{totalItemCount,itemNumberPerPage(20),items[].projectOutput.{id,slug,projectUrl}}`. `/api/memolist_projects` (Sammlung) gibt 404.
+- **Viele Projekt-URLs haben keine Nummer** (nur Slug) → beim Abgleich Nummer **und** Slug (`/projekt/<slug>`) speichern.
+
+**freelance.de:**
+- Trefferliste: Lesezeichen `.position-absolute.top-0.end-0 i.fa-bookmark` – `fas text-warning` = gemerkt, `far` = nicht; `i.fa-ban` = Ausblenden-Knopf. Such-API `POST /api/ui/projects/search` liefert `bookmarked`, `blacklisted`, `interactionHistory` (Bewerbung dort noch nicht beobachtet – keine offene beworbene Anzeige zum Prüfen).
+- Merkliste `/network/watchlist` (alte PHP-Seite, `.list-item-main h3 a[href*="projekt-"]`).
+- Bewerbungen `/application/manage.php` (PHP, Reiter per `application_search('current'|'archive', offset)`), Links `/projekte/projekt-<id>-…`. Same-Origin-`fetch` ist erlaubt (CSP blockt nur fremde Hosts).
+- **Neu eingestellte Anzeigen bekommen eine neue ID** (beworben auf 1304235, später dasselbe Projekt als 1305365) → ID-Abgleich allein verfehlt Wiederholungen; Titel + Firma als Zusatzmerkmal nötig.
+
 ### Altersgrenze (Linie „Ab hier älter als N Tage“)
 
 - Die Sortierung „neue Projekte zuerst“ ist **nicht streng** (einzelne ältere Ausreißer zwischen neueren). Daher: Beginn des Endstücks der Liste suchen, ab dem nur noch zu alte Projekte kommen (`markCutoff`), nicht „erstes altes Projekt“.
@@ -60,6 +79,7 @@ Eintrag `/muster/flags` = RegExp (Flags `g` und `y` werden entfernt, sie machen 
 - **Ohne Playwright** geht es auch mit `jsdom` (in den Scratchpad installieren): Seite mit `url: 'https://www.freelancermap.de/test'`, `runScripts: 'outside-only'`, `pretendToBeVisual: true`, GM-Shim inkl. `GM_addValueChangeListener` auf ein gemeinsames Objekt → zwei „Tabs“ lassen sich simulieren. Tests immer auch gegen die alte Version laufen lassen (müssen dort fehlschlagen).
 - **Live auf freelancermap**: Skript aus einem bestimmten Commit laden (`raw.githubusercontent.com/Hadvar42/Userscripts/<commit>/projektfilter.user.js`, umgeht den Cache), GM-Shim setzen, per `eval` ausführen; Blättern per Klick auf die Paginierung und Zustände mehrmals pro Sekunde protokollieren (Flackern erkennen!).
 - **Live auf freelance.de** nur Teilprüfungen (Selektoren/DOM per Skript auslesen), wegen CSP.
+- Nicht gepushte Stände live testen: `fetch` von `127.0.0.1` scheitert auch auf freelancermap; stattdessen die betroffenen Funktionen direkt über das Browser-Werkzeug ausführen.
 - Echte Nutzung in Firefox/Tampermonkey kann nur Henning prüfen – nach Änderungen sagen, was live getestet wurde und was nicht.
 
 ## imgur-weiter-wie-raster.user.js

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Projektbörsen – Erweiterte Projektfilter
 // @namespace    https://github.com/Hadvar42/Userscripts
-// @version      2.3.4
-// @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung, bereits gesehene Anzeigen – pro Filter ausblenden oder ausgrauen.
+// @version      2.4.0
+// @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung, bereits gesehene Anzeigen – pro Filter ausblenden oder ausgrauen. Gemerkte und beworbene Projekte werden hervorgehoben und nie ausgeblendet.
 // @match        https://www.freelance.de/*
 // @match        https://freelance.de/*
 // @match        https://www.freelancermap.de/*
@@ -130,11 +130,15 @@
           posted: parseDMY(info('fa-history')),
           top: false,
           main: true,
+          fav: !!card.querySelector('i.fa-bookmark.fas'),   // gefülltes Lesezeichen = auf der Merkliste
+          applied: !!idm && isApplied(idm[1]),                // aus „Meine Bewerbungen“ (siehe APPLIED_KEY)
         };
       },
       // Angular verträgt ein vorangestelltes Hinweis-Element; Zustand über Klassen
-      render(card, state, cats, reason, hl) {
+      render(card, state, cats, reason, hl, mark) {
         card.classList.toggle('flf-hidden', state === 'hidden');
+        card.classList.toggle('flf-fav', mark === 'fav');
+        card.classList.toggle('flf-applied', mark === 'applied');
         for (const c of CATS) card.classList.toggle('flf-dim-' + c, state === 'dim' && cats.includes(c));
         card.classList.toggle('flf-highlight', hl);
         let tag = card.querySelector(':scope > .flf-reason');
@@ -156,6 +160,11 @@
         search-project-card[class*="flf-dim-"]:hover > a { opacity: .85; }
         search-project-card.flf-highlight .card { outline: 3px solid #f5b700; background: #fffbea; }
         .flf-reason { font: 12px sans-serif; color: #a33; margin: 0 0 4px 4px; }
+        /* Gemerkt (blau) / Beworben (violett): Rahmen und fettes Etikett, haben Vorrang vor Filtern */
+        search-project-card.flf-fav .card { outline: 3px solid #2e86c1; background: #f2f8fc; }
+        search-project-card.flf-applied .card { outline: 3px solid #8e44ad; background: #f7f0fb; }
+        search-project-card.flf-fav > .flf-reason { color: #1f6fb2; font-weight: 700; }
+        search-project-card.flf-applied > .flf-reason { color: #7d3c98; font-weight: 700; }
         search-project-card[data-flf-cutoff=before]::before,
         search-project-card[data-flf-cutoff=after]::after,
         search-project-card[data-flf-cutoff=pending]::after {
@@ -191,11 +200,14 @@
           posted: parseCreated(f('created')),
           top: !!card.querySelector('[data-testid="top-project"]'),
           main: !!card.closest('#project-search-result') || !document.querySelector('#project-search-result'),
+          fav: !!card.querySelector('[data-testid="project-memo-list-button"] i.fas.fa-star'),   // gefüllter Stern = Merkliste
+          applied: !!card.querySelector('.project-actions-info i.fa-envelope'),                   // Briefumschlag = beworben
         };
       },
       // React: keine Elemente in die Karten einfügen, nur data-Attribute setzen
-      render(card, state, cats, reason, hl) {
+      render(card, state, cats, reason, hl, mark) {
         setAttr(card, 'data-flf', state);
+        setAttr(card, 'data-flf-mark', mark);
         setAttr(card, 'data-flf-dim', state === 'dim' ? cats.join(' ') : null);
         setAttr(card, 'data-flf-reason', reason);
         setAttr(card, 'data-flf-hl', hl ? '1' : null);
@@ -213,6 +225,12 @@
         .project-card[data-flf-dim~="kw"] > * { opacity: .3; }
         .project-card[data-flf="dim"]:hover > * { opacity: .85; }
         .project-card[data-flf-hl] { outline: 3px solid #f5b700; background: #fffbea; }
+        /* Gemerkt (blau) / Beworben (violett): Rahmen und fettes Etikett, haben Vorrang vor Filtern */
+        .project-card[data-flf-mark] { position: relative; }
+        .project-card[data-flf-mark=fav] { outline: 3px solid #2e86c1; background: #f2f8fc; }
+        .project-card[data-flf-mark=applied] { outline: 3px solid #8e44ad; background: #f7f0fb; }
+        .project-card[data-flf-mark=fav]::before { color: #1f6fb2 !important; font-weight: 700 !important; }
+        .project-card[data-flf-mark=applied]::before { color: #7d3c98 !important; font-weight: 700 !important; }
         .project-card[data-flf-reason]::before { content: attr(data-flf-reason); position: absolute; top: 2px; left: 8px;
           font: 11px sans-serif; color: #a33; z-index: 1; }
         .project-card[data-flf-cutoff=before] { margin-top: 44px !important; }
@@ -256,11 +274,13 @@
   const fid = (f) => `${f.scope}-${f.key}`;
 
   // ===========================================================================
-  // Einstellungen: { shared|fl|fm: { values, modes }, highlight, showHidden }
+  // Einstellungen: { shared|fl|fm: { values, modes }, highlight, showHidden, marks: { fav, applied } }
   // ===========================================================================
   function loadSettings() {
     const raw = GM_getValue('settings', {});
     const s = { highlight: raw.highlight ?? '', showHidden: raw.showHidden ?? false };
+    // Hervorhebung gemerkter/beworbener Projekte: neu in 2.4.0, standardmäßig an
+    s.marks = { fav: raw.marks?.fav ?? true, applied: raw.marks?.applied ?? true };
     for (const scope of ['shared', 'fl', 'fm']) {
       const r = raw[scope] || {};
       s[scope] = { values: Object.assign({}, r.values), modes: Object.assign({}, r.modes) };
@@ -316,6 +336,36 @@
     seen = {};
     GM_setValue(SEEN_KEY, seen);
     GM_setValue(UNDO_KEY, []);
+  }
+
+  // ===========================================================================
+  // Beworbene Projekte (nur freelance.de – freelancermap zeigt das selbst in der Trefferliste):
+  // { id: Zeitstempel } aus „Meine Bewerbungen“ (/application/manage.php), beim Besuch der Seite
+  // und im Hintergrund höchstens alle 30 Minuten gelesen. Einträge bleiben 365 Tage.
+  // ===========================================================================
+  const APPLIED_KEY = 'applied_' + siteKey, APPLIED_FETCHED_KEY = 'appliedFetched_' + siteKey;
+  const APPLIED_MAX_AGE = 365 * 86400000, APPLIED_REFRESH = 30 * 60000;
+  let applied = GM_getValue(APPLIED_KEY, {});
+  const isApplied = (id) => !!id && Object.hasOwn(applied, id);
+  function harvestApplied(root) {
+    const ids = [...root.querySelectorAll('a[href*="/projekte/projekt-"]')]
+      .map((a) => (a.getAttribute('href').match(/projekt-(\d+)/) || [])[1]).filter(Boolean);
+    applied = GM_getValue(APPLIED_KEY, {});
+    const now = Date.now();
+    let changed = false;
+    for (const id of ids) if (!Object.hasOwn(applied, id)) { applied[id] = now; changed = true; }
+    for (const id in applied) if (now - applied[id] > APPLIED_MAX_AGE) { delete applied[id]; changed = true; }
+    if (changed) GM_setValue(APPLIED_KEY, applied);
+  }
+  const onApplicationsPage = siteKey === 'fl' && location.pathname === '/application/manage.php';
+  function fetchApplied() {
+    if (siteKey !== 'fl' || onApplicationsPage || !settings.marks.applied || !SITE.cards().length) return;
+    if (Date.now() - GM_getValue(APPLIED_FETCHED_KEY, 0) < APPLIED_REFRESH) return;
+    GM_setValue(APPLIED_FETCHED_KEY, Date.now());   // auch bei Fehlern nicht sofort wiederholen
+    fetch('/application/manage.php', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.text() : ''))
+      .then((t) => { if (t) { harvestApplied(new DOMParser().parseFromString(t, 'text/html')); applyFilters(); } })
+      .catch((e) => console.debug('[Projektfilter] Bewerbungen nicht abrufbar', e));
   }
 
   // ===========================================================================
@@ -435,6 +485,8 @@
 
   function applyFilters() {
     reloadSeen();   // Markierungen aus anderen Tabs übernehmen
+    if (onApplicationsPage) harvestApplied(document);   // auch nachgeladene Reiter (Archiv)
+    else if (siteKey === 'fl') applied = GM_getValue(APPLIED_KEY, {});
     const cards = SITE.cards();
     let hiddenCount = 0, dimCount = 0;
     const all = [];
@@ -444,10 +496,15 @@
       const hits = ACTIVE.filter(isOn).map((f) => ({ mode: mode(f), cat: f.cat || 'kw', reason: CHECKS[f.key](d, val(f)) }))
         .filter((h) => h.reason);
       const hide = hits.some((h) => h.mode === 'hide');
-      const hl = !hits.length && !!firstMatch(rules.highlight, d.title);
+      // Beworben/gemerkt hat Vorrang: nie ausblenden oder ausgrauen, übergangene Filter nur nennen
+      const mark = d.applied && settings.marks.applied ? 'applied' : d.fav && settings.marks.fav ? 'fav' : null;
+      const hl = !mark && !hits.length && !!firstMatch(rules.highlight, d.title);
 
       let state = null, reason = null;
-      if (hits.length) {
+      if (mark) {
+        reason = (mark === 'applied' ? '✉ Beworben' : '★ Gemerkt')
+          + (hits.length ? ' – trotz Filter: ' + hits.map((h) => h.reason).join(' · ') : '');
+      } else if (hits.length) {
         if (hide && !settings.showHidden) state = 'hidden';
         else {
           state = 'dim';
@@ -456,7 +513,7 @@
         hide ? hiddenCount++ : dimCount++;
       }
       const cats = [...new Set(hits.map((h) => h.cat))];
-      SITE.render(card, state, cats, reason, hl);
+      SITE.render(card, state, cats, reason, hl, mark);
       all.push({ card, d, visible: state !== 'hidden' });
     });
 
@@ -521,6 +578,8 @@
     .sw.kw { background: #fff; opacity: .3; border-color: #888; }
     .sw.age { background: repeating-linear-gradient(135deg, #f4f4f4 0 5px, #d8d8d8 5px 10px); }
     .sw.seen { background: #fff; box-shadow: inset 6px 0 0 #27ae60; }
+    .sw.fav { background: #f2f8fc; border: 3px solid #2e86c1; }
+    .sw.applied { background: #f7f0fb; border: 3px solid #8e44ad; }
     .seen-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
     .seen-tools button { font-size: 12px; padding: 3px 8px; cursor: pointer; }
     .seen-info { font-size: 11px; color: #555; margin-top: 4px; }
@@ -620,6 +679,8 @@
         <span class="sw kw"></span><span>Ausgegraut durch Stichwort, Start, ANÜ, Remote …: <b>stark blass</b></span>
         <span class="sw age"></span><span>Ausgegraut durch Alter: <b>grau schraffiert</b></span>
         <span class="sw seen"></span><span>Ausgegraut, weil gesehen: <b>grüner Balken</b>, leicht blass</span>
+        <span class="sw fav"></span><span>★ Gemerkt: <b>blauer Rahmen</b>, wird nie ausgeblendet</span>
+        <span class="sw applied"></span><span>✉ Beworben: <b>violetter Rahmen</b>, wird nie ausgeblendet</span>
       </div>
       <fieldset class="shared">
         <legend>Gemeinsam für freelance.de und freelancermap.de
@@ -633,6 +694,12 @@
           </div></div>
         <div class="flf-item"><div class="flf-head"><span>Titel hervorheben</span></div>
           <textarea id="highlight" spellcheck="false"></textarea></div>
+        <div class="flf-item">
+          <label><input type="checkbox" id="markFav"> ★ Gemerkte Projekte hervorheben und immer anzeigen</label><br>
+          <label><input type="checkbox" id="markApplied"> ✉ Beworbene Projekte hervorheben und immer anzeigen</label>
+          <div class="seen-info">Erkannt am Stern/Lesezeichen der Seite. Bewerbungen auf freelance.de werden aus
+            „Meine Bewerbungen“ gelesen (beim Besuch und alle 30 Minuten im Hintergrund)${siteKey === 'fl'
+            ? ` – zurzeit <span id="appliedCount"></span> bekannt` : ''}.</div></div>
       </fieldset>
       <fieldset class="site">
         <legend>Nur für ${SITE.name}
@@ -665,6 +732,8 @@
     }
     field($('highlight'), 'value', (s) => s.highlight, (s, v) => (s.highlight = v));
     field($('showHidden'), 'checked', (s) => s.showHidden, (s, v) => (s.showHidden = v));
+    field($('markFav'), 'checked', (s) => s.marks.fav, (s, v) => (s.marks.fav = v));
+    field($('markApplied'), 'checked', (s) => s.marks.applied, (s, v) => (s.marks.applied = v));
     const changed = (x) => x.el[x.prop] !== x.shown;
 
     // Fenster aus den Einstellungen füllen; Felder mit ungespeicherten Eingaben bleiben unberührt
@@ -765,6 +834,9 @@
     const info = panel.querySelector('#seenInfo');
     const il = `${Object.keys(seen).length} Anzeigen auf ${SITE.name} als gesehen gespeichert (werden nach 180 Tagen vergessen).`;
     if (info && info.textContent !== il) info.textContent = il;
+    const ac = panel.querySelector('#appliedCount');
+    const al = String(Object.keys(applied).length);
+    if (ac && ac.textContent !== al) ac.textContent = al;
   }
 
   // ===========================================================================
@@ -791,7 +863,8 @@
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 
   // Sicherheitsnetz für Seitenwechsel, die der Observer nicht mitbekommt; Unverändertes wird nicht neu geschrieben
-  setInterval(() => { if (!document.hidden) applyFilters(); }, 1000);
+  setInterval(() => { if (!document.hidden) { applyFilters(); fetchApplied(); } }, 1000);
 
   applyFilters();
+  fetchApplied();
 })();
