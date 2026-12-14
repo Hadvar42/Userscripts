@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Projektbörsen – Erweiterte Projektfilter
 // @namespace    https://github.com/Hadvar42/Userscripts
-// @version      2.4.0
+// @version      2.4.1
 // @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung, bereits gesehene Anzeigen – pro Filter ausblenden oder ausgrauen. Gemerkte und beworbene Projekte werden hervorgehoben und nie ausgeblendet.
 // @match        https://www.freelance.de/*
 // @match        https://freelance.de/*
@@ -493,7 +493,8 @@
 
     cards.forEach((card) => {
       const d = SITE.read(card);
-      const hits = ACTIVE.filter(isOn).map((f) => ({ mode: mode(f), cat: f.cat || 'kw', reason: CHECKS[f.key](d, val(f)) }))
+      const hits = ACTIVE.filter(isOn).map((f) => ({ mode: mode(f), cat: f.cat || 'kw', reason: CHECKS[f.key](d, val(f)),
+        name: f.key === 'seen' && isSeen(d.id) ? `${f.label} (${fmt(new Date(seen[d.id]))})` : null }))
         .filter((h) => h.reason);
       const hide = hits.some((h) => h.mode === 'hide');
       // Beworben/gemerkt hat Vorrang: nie ausblenden oder ausgrauen, übergangene Filter nur nennen
@@ -503,7 +504,7 @@
       let state = null, reason = null;
       if (mark) {
         reason = (mark === 'applied' ? '✉ Beworben' : '★ Gemerkt')
-          + (hits.length ? ' – trotz Filter: ' + hits.map((h) => h.reason).join(' · ') : '');
+          + (hits.length ? ` – sonst ${hide ? 'ausgeblendet' : 'ausgegraut'} durch Filter: ` + hits.map((h) => h.name || h.reason).join(' · ') : '');
       } else if (hits.length) {
         if (hide && !settings.showHidden) state = 'hidden';
         else {
