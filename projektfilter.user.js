@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Projektbörsen – Erweiterte Projektfilter
 // @namespace    https://github.com/Hadvar42/Userscripts
-// @version      2.4.1
+// @version      2.5.0
 // @description  Filter für freelance.de und freelancermap.de mit gemeinsamen Ausschlusslisten: Stichwörter, Projektstart, Alter, Remote, Arbeitnehmerüberlassung, bereits gesehene Anzeigen – pro Filter ausblenden oder ausgrauen. Gemerkte und beworbene Projekte werden hervorgehoben und nie ausgeblendet.
 // @match        https://www.freelance.de/*
 // @match        https://freelance.de/*
@@ -616,7 +616,10 @@
 
   function buildUI() {
     const style = document.createElement('style');
-    style.textContent = SITE.css + commonCss;
+    // Markierungen, Etiketten und Linien nur am Bildschirm; beim Drucken bleiben nur die ausgeblendeten Projekte weg
+    style.textContent = `@media screen {${SITE.css}${commonCss}}
+      search-project-card.flf-hidden, .project-card[data-flf="hidden"] { display: none !important; }
+      @media print { #flf-host, .flf-reason { display: none !important; } }`;
     document.head.appendChild(style);
 
     const host = document.createElement('div');

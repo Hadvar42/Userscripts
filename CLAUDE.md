@@ -23,6 +23,7 @@ Ein Skript für **freelance.de** und **freelancermap.de** (vorher zwei getrennte
 - **Mehrere Tabs:** Speichern liest die Einstellungen frisch aus dem GM-Speicher und schreibt nur die im Fenster geänderten Felder darüber (`fields[].shown` = zuletzt angezeigter Wert). `GM_addValueChangeListener('settings')` übernimmt Änderungen anderer Tabs sofort (`refreshFromStorage`); ungespeicherte Eingaben bleiben stehen. Nie wieder das ganze, beim Laden gelesene Objekt zurückschreiben – sonst überschreibt ein alter Tab neuere Listen.
 - `seen` nur über `isSeen(id)` (`Object.hasOwn`) abfragen, nicht `seen[id]` (geerbte Eigenschaften wie `constructor`).
 - Einstellungsfenster, Filter-Knopf, „Gesehen“-Knopf und Rückgängig-Hinweis liegen im **Shadow DOM** (`#flf-host`), weil freelancermap Checkboxen per Seiten-CSS versteckt.
+- Druck: `SITE.css` und `commonCss` stehen in `@media screen`; nur das Ausblenden gilt immer, `@media print` versteckt `#flf-host` und `.flf-reason`. Neue Optik-Regeln gehören in `SITE.css`, nicht daneben.
 - Aktualisierung: `MutationObserver` (childList, subtree, characterData) mit 150 ms Entprellung **plus** `setInterval` 1 s als Sicherheitsnetz. Deshalb schreibt `render` nur bei Änderungen (`setAttr` vergleicht vorher), sonst entstehen Endlosschleifen.
 
 ### freelance.de (Angular)
